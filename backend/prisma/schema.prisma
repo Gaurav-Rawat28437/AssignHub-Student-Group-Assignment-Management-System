@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -47,6 +46,8 @@ model Course {
   professor   User               @relation("CourseProfessor", fields: [professorId], references: [id])
   students    CourseEnrollment[]
   assignments Assignment[]
+
+  @@index([professorId])
 }
 
 model CourseEnrollment {
@@ -59,6 +60,7 @@ model CourseEnrollment {
   student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([courseId, studentId])
+  @@index([studentId])
 }
 
 model Group {
@@ -73,6 +75,9 @@ model Group {
   members     GroupMember[]
   assignments AssignmentGroup[]
   submissions Submission[]
+
+  @@index([createdById])
+  @@index([leaderId])
 }
 
 model GroupMember {
@@ -84,6 +89,7 @@ model GroupMember {
   group Group @relation(fields: [groupId], references: [id])
 
   @@unique([userId, groupId])
+  @@index([groupId])
 }
 
 model Assignment {
@@ -102,6 +108,10 @@ model Assignment {
   course      Course?           @relation(fields: [courseId], references: [id])
   groups      AssignmentGroup[]
   submissions Submission[]
+
+  @@index([courseId])
+  @@index([createdById])
+  @@index([dueDate])
 }
 
 model AssignmentGroup {
@@ -113,6 +123,7 @@ model AssignmentGroup {
   group      Group      @relation(fields: [groupId], references: [id])
 
   @@unique([assignmentId, groupId])
+  @@index([groupId])
 }
 
 model Submission {
@@ -131,4 +142,6 @@ model Submission {
   student    User       @relation(fields: [studentId], references: [id])
 
   @@unique([assignmentId, groupId, studentId])
+  @@index([groupId])
+  @@index([studentId])
 }
