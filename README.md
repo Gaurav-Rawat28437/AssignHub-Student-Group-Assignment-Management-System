@@ -26,7 +26,7 @@ It provides a platform where students can create groups, add members, access ass
 ### Admin Features
 
 - Dashboard with overall application statistics.
-- View and search registered students.
+- View registered students.
 - View and manage student groups.
 - Create and manage courses.
 - Enroll students in courses.
@@ -41,7 +41,6 @@ It provides a platform where students can create groups, add members, access ass
 ## Technology Stack
 
 ### Frontend
-
 - React 19
 - Vite
 - Tailwind CSS
@@ -52,16 +51,15 @@ It provides a platform where students can create groups, add members, access ass
 - React Hot Toast
 
 ### Backend
-
 - Node.js
 - Express.js
 - PostgreSQL
 - Prisma ORM
 - JWT Authentication
 - bcryptjs
+- express-rate-limit
 
 ### Tools & Development
-
 - Docker and Docker Compose
 - Git and GitHub
 - VS Code
@@ -225,7 +223,7 @@ http://localhost:5000/api
 
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| GET | `/users/students` | Get all registered students | Admin |
+| GET | `/users/students` | Get registered students | Admin |
 
 ### 3. Group Management APIs
 
@@ -234,8 +232,8 @@ http://localhost:5000/api
 | POST | `/groups` | Create a new group | Authenticated |
 | GET | `/groups/my-groups` | Get user's groups | Authenticated |
 | GET | `/groups/:groupId` | Get group details and members | Authenticated |
-| POST | `/groups/:groupId/members` | Add a student using email | Authenticated |
-| DELETE | `/groups/:groupId` | Delete a group | Authenticated |
+| POST | `/groups/:groupId/members` | Add a student using email | Group creator |
+| DELETE | `/groups/:groupId` | Delete a group | Group creator |
 | GET | `/groups/all` | Get all groups | Admin |
 
 ### 4. Course Management APIs
@@ -243,9 +241,9 @@ http://localhost:5000/api
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
 | POST | `/courses` | Create a new course | Admin |
-| GET | `/courses` | Get all courses | Admin |
-| POST | `/courses/:courseId/enroll` | Enroll a student in a course | Authenticated |
-| GET | `/courses/my-courses` | Get courses of the logged-in student | Authenticated |
+| GET | `/courses` | Get courses managed by admin | Admin |
+| POST | `/courses/:courseId/enroll` | Enroll a student in a course | Student |
+| GET | `/courses/my-courses` | Get enrolled courses | Authenticated |
 
 ### 5. Assignment Management APIs
 
@@ -254,8 +252,8 @@ http://localhost:5000/api
 | POST | `/assignments` | Create a new assignment | Admin |
 | GET | `/assignments` | Get all assignments | Admin |
 | PUT | `/assignments/:id` | Update an assignment | Admin |
-| GET | `/assignments/my-assignments` | Get assignments available to a student | Authenticated |
-| POST | `/assignments/:id/confirm` | Confirm group assignment submission | Authenticated |
+| GET | `/assignments/my-assignments` | Get available assignments | Authenticated |
+| POST | `/assignments/:id/confirm` | Confirm group assignment submission | Group leader |
 | POST | `/assignments/:id/submit` | Submit individual assignment work | Authenticated |
 | GET | `/assignments/:id/progress` | Get assignment submission progress | Admin |
 
@@ -264,7 +262,7 @@ http://localhost:5000/api
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
 | GET | `/analytics` | Get dashboard statistics | Admin |
-| GET | `/analytics/assignments/:id/individual-analytics` | Get individual assignment submission analytics | Admin |
+| GET | `/analytics/assignments/:id/individual-analytics` | Get individual assignment submission analytics | Admin (assignment creator) |
 
 ## Authentication and Authorization
 
@@ -276,7 +274,9 @@ AssignHub uses JWT-based authentication and role-based authorization to protect 
 - **Role-Based Access:** The application supports two roles: `STUDENT` and `ADMIN`.
 - **Protected Routes:** Authenticated users can access protected API endpoints.
 - **Admin Authorization:** Admin-only endpoints require the user to have the `ADMIN` role.
+- **Authentication Rate Limiting:** Login and registration endpoints have rate limits to reduce repeated authentication attempts.
 - **Credential Handling:** Axios sends cookies with API requests, and Express CORS is configured to allow credentials.
+- **Input Validation:** Backend controllers validate incoming data and handle invalid requests with appropriate HTTP responses.
 
 ## Database Design
 
@@ -341,7 +341,7 @@ erDiagram
 - Individual submissions can store a submission URL and submission timestamp.
 - Group submissions support leader-based confirmation tracking.
 
-### Database Constraints
+### Database Constraints and Optimization
 
 - User email addresses are unique.
 - Course codes are unique.
@@ -349,6 +349,7 @@ erDiagram
 - Each student can join a group only once.
 - An assignment can be assigned to a particular group only once.
 - Submission records use a composite unique constraint on assignment, group, and student.
+- Database indexes are added to frequently queried relationship and filtering fields to improve query performance.
 
 ## Application Architecture
 
@@ -390,10 +391,11 @@ flowchart TD
 - **JWT with HTTP-only Cookies:** Provides authentication while keeping the token inaccessible to frontend JavaScript.
 - **Redux Toolkit:** Manages shared frontend state, including user authentication and dashboard data.
 - **Docker:** Provides a consistent local PostgreSQL database environment.
+- **Express Rate Limiting:** Helps protect authentication endpoints against excessive repeated requests.
 
 ## Project Status
 
-AssignHub currently includes the following implemented functionality:
+AssignHub includes the following implemented functionality:
 
 - Student authentication and profile management.
 - Group creation and member management.
@@ -405,6 +407,7 @@ AssignHub currently includes the following implemented functionality:
 - Admin dashboard and analytics.
 - Individual assignment submission analytics.
 - Student, group, course, assignment, and submission management.
+- Backend validation and authentication rate limiting.
 - PostgreSQL database integration using Prisma ORM.
 - Docker-based PostgreSQL setup.
 - Frontend and backend deployment.
@@ -412,14 +415,14 @@ AssignHub currently includes the following implemented functionality:
 ## Future Improvements
 
 - Add automated backend and frontend tests.
-- Improve error handling and API validation.
 - Add notifications for assignment deadlines and submission updates.
 - Enhance dashboard reporting and analytics.
-- Add pagination and filtering for large datasets.
+- Expand pagination and filtering across large datasets.
+- Introduce additional reporting and export functionality.
 
 ## Deployment
 
-The AssignHub application is successfully deployed.
+The AssignHub application is deployed using the following services:
 
 - **Live Application:** https://assign-hub-student-group-assignment.vercel.app/
 - **Backend API:** https://assignhub-student-group-assignment.onrender.com/
