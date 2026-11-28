@@ -1,7 +1,6 @@
 
 const prisma = require("../config/prisma");
 
-
 const createAssignment = async (req, res) => {
   try {
     const {
@@ -154,8 +153,6 @@ const createAssignment = async (req, res) => {
   }
 };
 
-
-
 const getAllAssignments = async (req, res) => {
   try {
     const assignments = await prisma.assignment.findMany({
@@ -195,7 +192,6 @@ const getAllAssignments = async (req, res) => {
     });
   }
 };
-
 
 const updateAssignment = async (req, res) => {
   try {
@@ -328,9 +324,6 @@ const updateAssignment = async (req, res) => {
   }
 };
 
-
-
-
 const getMyAssignments = async (req, res) => {
   try {
     const assignments = await prisma.assignment.findMany({
@@ -408,10 +401,6 @@ const getMyAssignments = async (req, res) => {
     });
   }
 };
-
-
-
-
 
 const confirmSubmission = async (req, res) => {
   try {
@@ -548,8 +537,6 @@ const confirmSubmission = async (req, res) => {
   }
 };
 
-
-
 const getAssignmentProgress = async (req, res) => {
   try {
     const assignmentId = Number(req.params.id);
@@ -657,7 +644,6 @@ const getAssignmentProgress = async (req, res) => {
   }
 };
 
-
 const submitIndividualAssignment = async (req, res) => {
   try {
     const assignmentId = Number(req.params.id);
@@ -670,7 +656,7 @@ const submitIndividualAssignment = async (req, res) => {
       });
     }
 
-    if (!fileUrl || !fileUrl.trim()) {
+    if (typeof fileUrl !== "string" || !fileUrl.trim()) {
       return res.status(400).json({
         message: "Submission file URL is required"
       });
@@ -689,6 +675,12 @@ const submitIndividualAssignment = async (req, res) => {
     if (assignment.submissionType !== "INDIVIDUAL") {
       return res.status(400).json({
         message: "This is not an individual assignment"
+      });
+    }
+
+    if (!assignment.courseId) {
+      return res.status(400).json({
+        message: "This assignment is not linked to a course"
       });
     }
 
@@ -713,33 +705,35 @@ const submitIndividualAssignment = async (req, res) => {
       });
     }
 
-   const existingSubmission = await prisma.submission.findFirst({
-  where: {
-    assignmentId,
-    studentId,
-    groupId: null
-  }
-});
-
-const submission = existingSubmission
-  ? await prisma.submission.update({
+    const existingSubmission = await prisma.submission.findFirst({
       where: {
-        id: existingSubmission.id
-      },
-      data: {
-        submitted: true,
-        submittedAt: new Date()
-      }
-    })
-  : await prisma.submission.create({
-      data: {
         assignmentId,
         studentId,
-        groupId: null,
-        submitted: true,
-        submittedAt: new Date()
+        groupId: null
       }
     });
+
+    const submission = existingSubmission
+      ? await prisma.submission.update({
+          where: {
+            id: existingSubmission.id
+          },
+          data: {
+            submitted: true,
+            submittedAt: new Date(),
+            submissionUrl: fileUrl.trim()
+          }
+        })
+      : await prisma.submission.create({
+          data: {
+            assignmentId,
+            studentId,
+            groupId: null,
+            submitted: true,
+            submittedAt: new Date(),
+            submissionUrl: fileUrl.trim()
+          }
+        });
 
     return res.status(200).json({
       message: "Assignment submitted successfully",
@@ -752,7 +746,6 @@ const submission = existingSubmission
     });
   }
 };
-
 
 module.exports = {
   createAssignment,

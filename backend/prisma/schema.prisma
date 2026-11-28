@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -115,14 +116,15 @@ model AssignmentGroup {
 }
 
 model Submission {
-  id           Int       @id @default(autoincrement())
-  assignmentId Int
-  groupId      Int?
-  studentId    Int
-  submitted    Boolean   @default(false)
-  submittedAt  DateTime?
-  confirmed    Boolean   @default(false)
-  confirmedAt  DateTime?
+  id            Int       @id @default(autoincrement())
+  assignmentId  Int
+  groupId       Int?
+  studentId     Int
+  submitted     Boolean   @default(false)
+  submittedAt   DateTime?
+  submissionUrl String?
+  confirmed     Boolean   @default(false)
+  confirmedAt   DateTime?
 
   assignment Assignment @relation(fields: [assignmentId], references: [id])
   group      Group?     @relation(fields: [groupId], references: [id])
