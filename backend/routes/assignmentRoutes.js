@@ -8,7 +8,8 @@ const {
   updateAssignment,
   getMyAssignments,
   confirmSubmission,
-  getAssignmentProgress
+  getAssignmentProgress,
+  submitIndividualAssignment
 } = require("../controllers/assignmentController");
 
 const { protect, adminOnly } = require("../middleware/authMiddleware");
@@ -19,5 +20,6 @@ router.put("/:id", protect, adminOnly, updateAssignment);
 router.get("/my-assignments", protect, getMyAssignments);
 router.get("/:id/progress", protect, adminOnly, getAssignmentProgress);
 router.post("/:id/confirm", protect, confirmSubmission);
+router.post("/:id/submit",protect,submitIndividualAssignment);
 
 module.exports = router;

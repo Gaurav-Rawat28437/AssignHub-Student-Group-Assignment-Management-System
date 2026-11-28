@@ -658,11 +658,108 @@ const getAssignmentProgress = async (req, res) => {
 };
 
 
+const submitIndividualAssignment = async (req, res) => {
+  try {
+    const assignmentId = Number(req.params.id);
+    const studentId = req.user.id;
+    const { fileUrl } = req.body;
+
+    if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+      return res.status(400).json({
+        message: "Invalid assignment ID"
+      });
+    }
+
+    if (!fileUrl || !fileUrl.trim()) {
+      return res.status(400).json({
+        message: "Submission file URL is required"
+      });
+    }
+
+    const assignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId }
+    });
+
+    if (!assignment) {
+      return res.status(404).json({
+        message: "Assignment not found"
+      });
+    }
+
+    if (assignment.submissionType !== "INDIVIDUAL") {
+      return res.status(400).json({
+        message: "This is not an individual assignment"
+      });
+    }
+
+    const enrollment = await prisma.courseEnrollment.findUnique({
+      where: {
+        courseId_studentId: {
+          courseId: assignment.courseId,
+          studentId
+        }
+      }
+    });
+
+    if (!enrollment) {
+      return res.status(403).json({
+        message: "You are not enrolled in this course"
+      });
+    }
+
+    if (new Date() > assignment.dueDate) {
+      return res.status(400).json({
+        message: "Assignment submission deadline has passed"
+      });
+    }
+
+   const existingSubmission = await prisma.submission.findFirst({
+  where: {
+    assignmentId,
+    studentId,
+    groupId: null
+  }
+});
+
+const submission = existingSubmission
+  ? await prisma.submission.update({
+      where: {
+        id: existingSubmission.id
+      },
+      data: {
+        submitted: true,
+        submittedAt: new Date()
+      }
+    })
+  : await prisma.submission.create({
+      data: {
+        assignmentId,
+        studentId,
+        groupId: null,
+        submitted: true,
+        submittedAt: new Date()
+      }
+    });
+
+    return res.status(200).json({
+      message: "Assignment submitted successfully",
+      submission
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Assignment submission failed",
+      error: error.message
+    });
+  }
+};
+
+
 module.exports = {
   createAssignment,
   getAllAssignments,
   updateAssignment,
   getMyAssignments,
   confirmSubmission,
-  getAssignmentProgress
+  getAssignmentProgress,
+  submitIndividualAssignment
 };
