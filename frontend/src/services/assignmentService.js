@@ -27,3 +27,14 @@ export const confirmAssignmentSubmission = async (assignmentId, groupId) => {
 
   return response.data;
 };
+
+
+export const submitIndividualAssignment = async (assignmentId, fileUrl) => {
+  const response = await axios.post(
+    `${API_URL}/assignments/${assignmentId}/submit`,
+    { fileUrl },
+    { withCredentials: true }
+  );
+
+  return response.data;
+};
