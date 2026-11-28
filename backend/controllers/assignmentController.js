@@ -1,6 +1,7 @@
 
 const prisma = require("../config/prisma");
 
+
 const createAssignment = async (req, res) => {
   try {
     const {
@@ -8,21 +9,59 @@ const createAssignment = async (req, res) => {
       description,
       fileUrl,
       dueDate,
-      assignToAll,
+      assignToAll = false,
       groupIds,
       submissionType = "GROUP",
       courseId
     } = req.body;
 
-    if (!title || !description || !fileUrl || !dueDate) {
+    const cleanTitle = typeof title === "string" ? title.trim() : "";
+    const cleanDescription = typeof description === "string" ? description.trim() : "";
+    const cleanFileUrl = typeof fileUrl === "string" ? fileUrl.trim() : "";
+
+    if (!cleanTitle || !cleanDescription || !cleanFileUrl || !dueDate) {
       return res.status(400).json({
         message: "All assignment fields are required"
+      });
+    }
+
+    if (cleanTitle.length < 3 || cleanTitle.length > 100) {
+      return res.status(400).json({
+        message: "Title must be between 3 and 100 characters"
+      });
+    }
+
+    if (cleanDescription.length > 5000) {
+      return res.status(400).json({
+        message: "Description cannot exceed 5000 characters"
+      });
+    }
+
+    let parsedUrl;
+
+    try {
+      parsedUrl = new URL(cleanFileUrl);
+    } catch {
+      return res.status(400).json({
+        message: "Please provide a valid assignment URL"
+      });
+    }
+
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+      return res.status(400).json({
+        message: "Assignment URL must use HTTP or HTTPS"
       });
     }
 
     if (!["GROUP", "INDIVIDUAL"].includes(submissionType)) {
       return res.status(400).json({
         message: "Invalid submission type"
+      });
+    }
+
+    if (typeof assignToAll !== "boolean") {
+      return res.status(400).json({
+        message: "assignToAll must be true or false"
       });
     }
 
@@ -76,14 +115,20 @@ const createAssignment = async (req, res) => {
           message: "Course ID is required for individual assignments"
         });
       }
-    } else if (assignToAll !== true) {
+
+      if (assignToAll) {
+        return res.status(400).json({
+          message: "assignToAll is only supported for group assignments"
+        });
+      }
+    } else if (!assignToAll) {
       if (!Array.isArray(groupIds) || groupIds.length === 0) {
         return res.status(400).json({
           message: "Select at least one group"
         });
       }
 
-      selectedGroupIds = [...new Set(groupIds.map(Number))];
+      selectedGroupIds = groupIds.map(Number);
 
       if (
         selectedGroupIds.some(
@@ -92,6 +137,12 @@ const createAssignment = async (req, res) => {
       ) {
         return res.status(400).json({
           message: "Invalid group IDs"
+        });
+      }
+
+      if (new Set(selectedGroupIds).size !== selectedGroupIds.length) {
+        return res.status(400).json({
+          message: "Duplicate group IDs are not allowed"
         });
       }
 
@@ -111,13 +162,13 @@ const createAssignment = async (req, res) => {
 
     const assignment = await prisma.assignment.create({
       data: {
-        title,
-        description,
-        fileUrl,
+        title: cleanTitle,
+        description: cleanDescription,
+        fileUrl: cleanFileUrl,
         dueDate: dueDateValue,
         submissionType,
         courseId: selectedCourseId,
-        assignToAll: submissionType === "GROUP" && assignToAll === true,
+        assignToAll: submissionType === "GROUP" && assignToAll,
         createdById: req.user.id,
         groups: {
           create: selectedGroupIds.map(groupId => ({
@@ -146,12 +197,15 @@ const createAssignment = async (req, res) => {
     });
 
   } catch (error) {
+    console.error("Create assignment error:", error);
+
     return res.status(500).json({
-      message: "Assignment creation failed",
-      error: error.message
+      message: "Assignment creation failed"
     });
   }
 };
+
+
 
 const getAllAssignments = async (req, res) => {
   try {
@@ -162,6 +216,13 @@ const getAllAssignments = async (req, res) => {
             id: true,
             name: true,
             email: true
+          }
+        },
+        course: {
+          select: {
+            id: true,
+            title: true,
+            code: true
           }
         },
         groups: {
@@ -180,22 +241,33 @@ const getAllAssignments = async (req, res) => {
       }
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Assignments fetched successfully",
       count: assignments.length,
       assignments
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch assignments",
-      error: error.message
+    console.error("Get all assignments error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch assignments"
     });
   }
 };
 
+
+
+
 const updateAssignment = async (req, res) => {
   try {
     const assignmentId = Number(req.params.id);
+
+    if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
+      return res.status(400).json({
+        message: "Invalid assignment ID"
+      });
+    }
 
     const {
       title,
@@ -206,18 +278,37 @@ const updateAssignment = async (req, res) => {
       groupIds
     } = req.body;
 
-    if (
-      !Number.isInteger(assignmentId) ||
-      assignmentId <= 0
-    ) {
+    const cleanTitle = typeof title === "string" ? title.trim() : "";
+    const cleanDescription = typeof description === "string" ? description.trim() : "";
+    const cleanFileUrl = typeof fileUrl === "string" ? fileUrl.trim() : "";
+
+    if (!cleanTitle || !cleanDescription || !cleanFileUrl || !dueDate) {
       return res.status(400).json({
-        message: "Invalid assignment ID"
+        message: "All assignment fields are required"
       });
     }
 
-    if (!title || !description || !fileUrl || !dueDate) {
+    if (cleanTitle.length < 3 || cleanTitle.length > 100) {
       return res.status(400).json({
-        message: "All assignment fields are required"
+        message: "Title must be between 3 and 100 characters"
+      });
+    }
+
+    if (cleanDescription.length > 5000) {
+      return res.status(400).json({
+        message: "Description cannot exceed 5000 characters"
+      });
+    }
+
+    try {
+      const parsedUrl = new URL(cleanFileUrl);
+
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new Error("Invalid protocol");
+      }
+    } catch {
+      return res.status(400).json({
+        message: "Please provide a valid assignment URL"
       });
     }
 
@@ -238,16 +329,38 @@ const updateAssignment = async (req, res) => {
       });
     }
 
+    const existingAssignment = await prisma.assignment.findUnique({
+      where: { id: assignmentId }
+    });
+
+    if (!existingAssignment) {
+      return res.status(404).json({
+        message: "Assignment not found"
+      });
+    }
+
+    if (existingAssignment.createdById !== req.user.id) {
+      return res.status(403).json({
+        message: "You are not authorized to update this assignment"
+      });
+    }
+
+    if (existingAssignment.submissionType === "INDIVIDUAL" && assignToAll) {
+      return res.status(400).json({
+        message: "assignToAll is only supported for group assignments"
+      });
+    }
+
     let selectedGroupIds = [];
 
-    if (!assignToAll) {
+    if (existingAssignment.submissionType === "GROUP" && !assignToAll) {
       if (!Array.isArray(groupIds) || groupIds.length === 0) {
         return res.status(400).json({
           message: "Select at least one group"
         });
       }
 
-      selectedGroupIds = [...new Set(groupIds.map(Number))];
+      selectedGroupIds = groupIds.map(Number);
 
       if (
         selectedGroupIds.some(
@@ -256,6 +369,12 @@ const updateAssignment = async (req, res) => {
       ) {
         return res.status(400).json({
           message: "Invalid group IDs"
+        });
+      }
+
+      if (new Set(selectedGroupIds).size !== selectedGroupIds.length) {
+        return res.status(400).json({
+          message: "Duplicate group IDs are not allowed"
         });
       }
 
@@ -273,22 +392,12 @@ const updateAssignment = async (req, res) => {
       }
     }
 
-    const existingAssignment = await prisma.assignment.findUnique({
-      where: { id: assignmentId }
-    });
-
-    if (!existingAssignment) {
-      return res.status(404).json({
-        message: "Assignment not found"
-      });
-    }
-
     const assignment = await prisma.assignment.update({
       where: { id: assignmentId },
       data: {
-        title,
-        description,
-        fileUrl,
+        title: cleanTitle,
+        description: cleanDescription,
+        fileUrl: cleanFileUrl,
         dueDate: dueDateValue,
         assignToAll,
         groups: {
@@ -312,17 +421,20 @@ const updateAssignment = async (req, res) => {
       }
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Assignment updated successfully",
       assignment
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Assignment update failed",
-      error: error.message
+    console.error("Update assignment error:", error);
+
+    return res.status(500).json({
+      message: "Assignment update failed"
     });
   }
 };
+
 
 
 const getMyAssignments = async (req, res) => {
@@ -342,7 +454,7 @@ const getMyAssignments = async (req, res) => {
       }
     });
 
-    const groupIds = studentGroups.map((group) => group.id);
+    const groupIds = studentGroups.map(group => group.id);
 
     const assignments = await prisma.assignment.findMany({
       where: {
@@ -399,9 +511,7 @@ const getMyAssignments = async (req, res) => {
         submissions: {
           where: {
             OR: [
-              {
-                studentId
-              },
+              { studentId },
               {
                 groupId: {
                   in: groupIds
@@ -421,13 +531,17 @@ const getMyAssignments = async (req, res) => {
       count: assignments.length,
       assignments
     });
+
   } catch (error) {
+    console.error("Get my assignments error:", error);
+
     return res.status(500).json({
-      message: "Failed to fetch assignments",
-      error: error.message
+      message: "Failed to fetch assignments"
     });
   }
 };
+
+
 
 
 const confirmSubmission = async (req, res) => {
@@ -462,6 +576,12 @@ const confirmSubmission = async (req, res) => {
       });
     }
 
+    if (new Date() > assignment.dueDate) {
+      return res.status(400).json({
+        message: "Assignment submission deadline has passed"
+      });
+    }
+
     const group = await prisma.group.findUnique({
       where: { id: groupId },
       include: {
@@ -476,6 +596,12 @@ const confirmSubmission = async (req, res) => {
     if (!group) {
       return res.status(404).json({
         message: "Group not found"
+      });
+    }
+
+    if (group.members.length === 0) {
+      return res.status(400).json({
+        message: "Cannot confirm submission for an empty group"
       });
     }
 
@@ -550,20 +676,24 @@ const confirmSubmission = async (req, res) => {
       );
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Group submission acknowledged successfully",
       groupId,
       leaderId,
       confirmedMembers: submissions.length,
       submissions
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Submission confirmation failed",
-      error: error.message
+    console.error("Confirm submission error:", error);
+
+    return res.status(500).json({
+      message: "Submission confirmation failed"
     });
   }
 };
+
+
 
 const getAssignmentProgress = async (req, res) => {
   try {
@@ -592,12 +722,20 @@ const getAssignmentProgress = async (req, res) => {
       });
     }
 
+    if (assignment.submissionType !== "GROUP") {
+      return res.status(400).json({
+        message: "Progress tracking is only available for group assignments"
+      });
+    }
+
     const groupIds = assignment.assignToAll
       ? undefined
-      : assignment.groups.map((item) => item.groupId);
+      : assignment.groups.map(item => item.groupId);
 
     const groups = await prisma.group.findMany({
-      where: groupIds ? { id: { in: groupIds } } : {},
+      where: groupIds
+        ? { id: { in: groupIds } }
+        : {},
       include: {
         members: {
           include: {
@@ -615,13 +753,16 @@ const getAssignmentProgress = async (req, res) => {
             assignmentId
           }
         }
+      },
+      orderBy: {
+        createdAt: "desc"
       }
     });
 
-    const progress = groups.map((group) => {
-      const members = group.members.map((member) => {
+    const progress = groups.map(group => {
+      const members = group.members.map(member => {
         const submission = group.submissions.find(
-          (item) => item.studentId === member.userId
+          item => item.studentId === member.userId
         );
 
         return {
@@ -633,7 +774,7 @@ const getAssignmentProgress = async (req, res) => {
 
       const totalMembers = members.length;
       const confirmedCount = members.filter(
-        (member) => member.confirmed
+        member => member.confirmed
       ).length;
 
       return {
@@ -648,35 +789,49 @@ const getAssignmentProgress = async (req, res) => {
       };
     });
 
-    res.status(200).json({
+    const totalStudents = progress.reduce(
+      (total, group) => total + group.totalMembers,
+      0
+    );
+
+    const totalConfirmed = progress.reduce(
+      (total, group) => total + group.confirmedCount,
+      0
+    );
+
+    return res.status(200).json({
       assignment: {
         id: assignment.id,
         title: assignment.title
       },
       totalGroups: progress.length,
-      totalStudents: progress.reduce(
-        (total, group) => total + group.totalMembers,
-        0
-      ),
-      totalConfirmed: progress.reduce(
-        (total, group) => total + group.confirmedCount,
-        0
-      ),
+      totalStudents,
+      totalConfirmed,
+      progressPercentage: totalStudents
+        ? Math.round((totalConfirmed / totalStudents) * 100)
+        : 0,
       groups: progress
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch assignment progress",
-      error: error.message
+    console.error("Assignment progress error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch assignment progress"
     });
   }
 };
+
+
 
 const submitIndividualAssignment = async (req, res) => {
   try {
     const assignmentId = Number(req.params.id);
     const studentId = req.user.id;
-    const { fileUrl } = req.body;
+
+    const fileUrl = typeof req.body.fileUrl === "string"
+      ? req.body.fileUrl.trim()
+      : "";
 
     if (!Number.isInteger(assignmentId) || assignmentId <= 0) {
       return res.status(400).json({
@@ -684,9 +839,27 @@ const submitIndividualAssignment = async (req, res) => {
       });
     }
 
-    if (typeof fileUrl !== "string" || !fileUrl.trim()) {
+    if (!fileUrl) {
       return res.status(400).json({
         message: "Submission file URL is required"
+      });
+    }
+
+    if (fileUrl.length > 2048) {
+      return res.status(400).json({
+        message: "Submission URL cannot exceed 2048 characters"
+      });
+    }
+
+    try {
+      const parsedUrl = new URL(fileUrl);
+
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new Error("Invalid protocol");
+      }
+    } catch {
+      return res.status(400).json({
+        message: "Please provide a valid HTTP or HTTPS submission URL"
       });
     }
 
@@ -741,6 +914,8 @@ const submitIndividualAssignment = async (req, res) => {
       }
     });
 
+    const submittedAt = new Date();
+
     const submission = existingSubmission
       ? await prisma.submission.update({
           where: {
@@ -748,8 +923,8 @@ const submitIndividualAssignment = async (req, res) => {
           },
           data: {
             submitted: true,
-            submittedAt: new Date(),
-            submissionUrl: fileUrl.trim()
+            submittedAt,
+            submissionUrl: fileUrl
           }
         })
       : await prisma.submission.create({
@@ -758,8 +933,8 @@ const submitIndividualAssignment = async (req, res) => {
             studentId,
             groupId: null,
             submitted: true,
-            submittedAt: new Date(),
-            submissionUrl: fileUrl.trim()
+            submittedAt,
+            submissionUrl: fileUrl
           }
         });
 
@@ -767,13 +942,16 @@ const submitIndividualAssignment = async (req, res) => {
       message: "Assignment submitted successfully",
       submission
     });
+
   } catch (error) {
+    console.error("Individual submission error:", error);
+
     return res.status(500).json({
-      message: "Assignment submission failed",
-      error: error.message
+      message: "Assignment submission failed"
     });
   }
 };
+
 
 module.exports = {
   createAssignment,
