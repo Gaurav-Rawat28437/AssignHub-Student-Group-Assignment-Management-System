@@ -1,9 +1,8 @@
-
 # AssignHub – Student, Group & Assignment Management System
 
 AssignHub is a full-stack web application designed to simplify student group management and assignment tracking.
 
-It provides a platform where students can create groups, add members, access assigned assignments, and confirm their submissions. Administrators can manage students, groups, and assignments while monitoring submission progress through a centralized dashboard.
+It provides a platform where students can create groups, add members, access assigned assignments, submit individual work, and confirm group submissions. Administrators can manage students, groups, courses, and assignments while monitoring submission progress through a centralized dashboard.
 
 ## Repository
 
@@ -12,28 +11,37 @@ It provides a platform where students can create groups, add members, access ass
 ## Features
 
 ### Student Features
+
 - Student registration and login.
 - Create and manage groups.
 - Add students to groups using their email addresses.
 - View group details and members.
-- View assigned assignments and OneDrive links.
-- Confirm assignment submissions through a two-step confirmation process.
-- Track assignment completion status.
+- View assigned assignments and OneDrive resource links.
+- View individual and group assignments.
+- Submit individual assignment work through a submission URL.
+- Allow group leaders to confirm group assignment submissions.
+- Track assignment submission and completion status.
+- View enrolled courses.
 
 ### Admin Features
+
 - Dashboard with overall application statistics.
 - View and search registered students.
 - View and manage student groups.
-- Create and edit assignments.
-- Assign assignments to all groups or selected groups.
+- Create and manage courses.
+- Enroll students in courses.
+- Create and edit individual and group assignments.
+- Assign group assignments to all groups or selected groups.
+- Associate individual assignments with courses.
 - Track assignment submission confirmations.
 - View group-wise and student-wise submission progress.
-
-
+- View individual assignment submission analytics.
+- Monitor submitted and pending assignments.
 
 ## Technology Stack
 
 ### Frontend
+
 - React 19
 - Vite
 - Tailwind CSS
@@ -44,6 +52,7 @@ It provides a platform where students can create groups, add members, access ass
 - React Hot Toast
 
 ### Backend
+
 - Node.js
 - Express.js
 - PostgreSQL
@@ -52,6 +61,7 @@ It provides a platform where students can create groups, add members, access ass
 - bcryptjs
 
 ### Tools & Development
+
 - Docker and Docker Compose
 - Git and GitHub
 - VS Code
@@ -87,8 +97,6 @@ AssignHub-Student-Group-Assignment-Management-System/
 ├── docker-compose.yml
 └── README.md
 ```
-
-
 
 ## Installation and Setup
 
@@ -155,7 +163,9 @@ npm run dev
 
 Backend URL:
 
+```text
 http://localhost:5000
+```
 
 ### 4. Frontend Setup
 
@@ -180,7 +190,9 @@ npm run dev
 
 Frontend URL:
 
+```text
 http://localhost:5173
+```
 
 ### 5. Open the Application
 
@@ -188,9 +200,9 @@ Make sure Docker, the backend server, and the frontend server are running.
 
 Open the following URL in your browser:
 
+```text
 http://localhost:5173
-
-
+```
 
 ## API Documentation
 
@@ -206,7 +218,7 @@ http://localhost:5000/api
 |---|---|---|---|
 | POST | `/auth/register` | Register a new student | Public |
 | POST | `/auth/login` | Login to an account | Public |
-| POST | `/auth/logout` | Logout from an account | Authenticated |
+| POST | `/auth/logout` | Logout from an account | Public |
 | GET | `/users/profile` | Get logged-in user profile | Authenticated |
 
 ### 2. Student Management APIs
@@ -223,10 +235,19 @@ http://localhost:5000/api
 | GET | `/groups/my-groups` | Get user's groups | Authenticated |
 | GET | `/groups/:groupId` | Get group details and members | Authenticated |
 | POST | `/groups/:groupId/members` | Add a student using email | Authenticated |
-| DELETE | `/groups/:groupId` | Delete a group | Group creator |
+| DELETE | `/groups/:groupId` | Delete a group | Authenticated |
 | GET | `/groups/all` | Get all groups | Admin |
 
-### 4. Assignment Management APIs
+### 4. Course Management APIs
+
+| Method | Endpoint | Description | Access |
+|---|---|---|---|
+| POST | `/courses` | Create a new course | Admin |
+| GET | `/courses` | Get all courses | Admin |
+| POST | `/courses/:courseId/enroll` | Enroll a student in a course | Authenticated |
+| GET | `/courses/my-courses` | Get courses of the logged-in student | Authenticated |
+
+### 5. Assignment Management APIs
 
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
@@ -234,16 +255,16 @@ http://localhost:5000/api
 | GET | `/assignments` | Get all assignments | Admin |
 | PUT | `/assignments/:id` | Update an assignment | Admin |
 | GET | `/assignments/my-assignments` | Get assignments available to a student | Authenticated |
-| POST | `/assignments/:id/confirm` | Confirm assignment submission | Authenticated |
+| POST | `/assignments/:id/confirm` | Confirm group assignment submission | Authenticated |
+| POST | `/assignments/:id/submit` | Submit individual assignment work | Authenticated |
 | GET | `/assignments/:id/progress` | Get assignment submission progress | Admin |
 
-### 5. Analytics API
+### 6. Analytics APIs
 
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
 | GET | `/analytics` | Get dashboard statistics | Admin |
-
-
+| GET | `/analytics/assignments/:id/individual-analytics` | Get individual assignment submission analytics | Admin |
 
 ## Authentication and Authorization
 
@@ -257,8 +278,6 @@ AssignHub uses JWT-based authentication and role-based authorization to protect 
 - **Admin Authorization:** Admin-only endpoints require the user to have the `ADMIN` role.
 - **Credential Handling:** Axios sends cookies with API requests, and Express CORS is configured to allow credentials.
 
-
-
 ## Database Design
 
 AssignHub uses PostgreSQL as its relational database and Prisma ORM for database operations.
@@ -270,9 +289,11 @@ AssignHub uses PostgreSQL as its relational database and Prisma ORM for database
 | User | Stores student and admin account information. |
 | Group | Stores group details and creator information. |
 | GroupMember | Connects students with their groups. |
-| Assignment | Stores assignment details, descriptions, due dates, and OneDrive links. |
-| AssignmentGroup | Connects assignments with their assigned groups. |
-| Submission | Tracks individual student submission confirmations. |
+| Course | Stores course information and professor details. |
+| CourseEnrollment | Connects students with their enrolled courses. |
+| Assignment | Stores assignment details, descriptions, due dates, and resource links. |
+| AssignmentGroup | Connects group assignments with their assigned groups. |
+| Submission | Tracks individual and group assignment submission records. |
 
 ### Entity Relationship Diagram
 
@@ -282,25 +303,33 @@ erDiagram
     User ||--o{ GroupMember : joins
     Group ||--o{ GroupMember : contains
 
+    User ||--o{ Course : manages
+    Course ||--o{ CourseEnrollment : has
+    User ||--o{ CourseEnrollment : enrolls
+
     User ||--o{ Assignment : creates
+    Course ||--o{ Assignment : contains
+
     Assignment ||--o{ AssignmentGroup : assigned
     Group ||--o{ AssignmentGroup : receives
 
-    User ||--o{ Submission : confirms
+    User ||--o{ Submission : submits
     Group ||--o{ Submission : tracks
     Assignment ||--o{ Submission : has
 ```
+
+*Note: Verify the exact model names and relationships against `backend/prisma/schema.prisma` before treating this diagram as the final database schema.*
 
 ### Database Relationships
 
 - One user can create multiple groups.
 - Students can join multiple groups through `GroupMember`.
-- One admin can create multiple assignments.
-- Assignments can be assigned to multiple groups through `AssignmentGroup`.
-- Each submission record connects a student, a group, and an assignment.
-- The unique constraints prevent duplicate group memberships, assignment-group assignments, and submission records for the same student, group, and assignment.
-
-
+- A course can have multiple enrolled students through `CourseEnrollment`.
+- One admin can manage multiple courses and create multiple assignments.
+- Individual assignments can be associated with courses.
+- Group assignments can be assigned to multiple groups through `AssignmentGroup`.
+- Submission records track individual or group assignment submission status.
+- Database constraints help prevent duplicate relationships where configured in the Prisma schema.
 
 ## Application Architecture
 
@@ -337,13 +366,11 @@ flowchart TD
 
 - **React:** Used to build reusable and component-based user interfaces.
 - **Express.js:** Used to create REST APIs and handle backend business logic.
-- **PostgreSQL:** Chosen as a relational database because the application contains structured data and relationships between users, groups, assignments, and submissions.
+- **PostgreSQL:** Chosen as a relational database because the application contains structured data and relationships between users, groups, courses, assignments, and submissions.
 - **Prisma ORM:** Simplifies database queries and provides schema-based database management.
 - **JWT with HTTP-only Cookies:** Provides authentication while keeping the token inaccessible to frontend JavaScript.
 - **Redux Toolkit:** Manages shared frontend state, including user authentication and dashboard data.
 - **Docker:** Provides a consistent local PostgreSQL database environment.
-
-
 
 ## Project Status
 
@@ -351,20 +378,25 @@ AssignHub currently includes the following implemented functionality:
 
 - Student authentication and profile management.
 - Group creation and member management.
-- Assignment creation and management by administrators.
-- Assignment allocation to groups.
-- Two-step assignment submission confirmation.
+- Course creation and student enrollment.
+- Group and individual assignment management.
+- Assignment allocation to groups and courses.
+- Individual assignment URL submissions.
+- Group leader-based submission confirmation.
 - Admin dashboard and analytics.
-- Student, group, assignment, and submission management.
+- Individual assignment submission analytics.
+- Student, group, course, assignment, and submission management.
 - PostgreSQL database integration using Prisma ORM.
 - Docker-based PostgreSQL setup.
+- Frontend and backend deployment.
 
 ## Future Improvements
 
-- Deploy the frontend and backend to cloud hosting platforms.
-- Configure a hosted PostgreSQL database.
-- Add a live application demo.
 - Add automated backend and frontend tests.
+- Improve error handling and API validation.
+- Add notifications for assignment deadlines and submission updates.
+- Enhance dashboard reporting and analytics.
+- Add pagination and filtering for large datasets.
 
 ## Deployment
 
