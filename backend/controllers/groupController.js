@@ -3,11 +3,19 @@ const prisma = require("../config/prisma");
 
 const createGroup = async (req, res) => {
   try {
-    const { name } = req.body;
+    const name = typeof req.body.name === "string"
+      ? req.body.name.trim()
+      : "";
 
     if (!name) {
       return res.status(400).json({
         message: "Group name is required"
+      });
+    }
+
+    if (name.length < 2 || name.length > 50) {
+      return res.status(400).json({
+        message: "Group name must be between 2 and 50 characters"
       });
     }
 
@@ -37,27 +45,44 @@ const createGroup = async (req, res) => {
       }
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Group created successfully",
       group
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Group creation failed",
-      error: error.message
+    console.error("Create group error:", error);
+
+    return res.status(500).json({
+      message: "Group creation failed"
     });
   }
 };
 
-
 const addMember = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = typeof req.body.email === "string"
+      ? req.body.email.trim().toLowerCase()
+      : "";
+
     const groupId = Number(req.params.groupId);
+
+    if (!Number.isInteger(groupId) || groupId <= 0) {
+      return res.status(400).json({
+        message: "Invalid group ID"
+      });
+    }
 
     if (!email) {
       return res.status(400).json({
         message: "Member email is required"
+      });
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({
+        message: "Please enter a valid email address"
       });
     }
 
@@ -74,8 +99,13 @@ const addMember = async (req, res) => {
       });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email }
+    const user = await prisma.user.findFirst({
+      where: {
+        email: {
+          equals: email,
+          mode: "insensitive"
+        }
+      }
     });
 
     if (!user || user.role !== "STUDENT") {
@@ -115,18 +145,24 @@ const addMember = async (req, res) => {
       }
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Member added successfully",
       member
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to add member",
-      error: error.message
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "Student is already a group member"
+      });
+    }
+
+    console.error("Add member error:", error);
+
+    return res.status(500).json({
+      message: "Failed to add member"
     });
   }
 };
-
 
 const getMyGroups = async (req, res) => {
   try {
@@ -163,23 +199,29 @@ const getMyGroups = async (req, res) => {
       }
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Groups fetched successfully",
       count: groups.length,
       groups
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch groups",
-      error: error.message
+    console.error("Get my groups error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch groups"
     });
   }
 };
 
-
 const getGroupById = async (req, res) => {
   try {
     const groupId = Number(req.params.groupId);
+
+    if (!Number.isInteger(groupId) || groupId <= 0) {
+      return res.status(400).json({
+        message: "Invalid group ID"
+      });
+    }
 
     const group = await prisma.group.findFirst({
       where: {
@@ -218,14 +260,15 @@ const getGroupById = async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Group fetched successfully",
       group
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch group",
-      error: error.message
+    console.error("Get group error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch group"
     });
   }
 };
@@ -268,17 +311,17 @@ const deleteGroup = async (req, res) => {
       })
     ]);
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Group deleted successfully"
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to delete group",
-      error: error.message
+    console.error("Delete group error:", error);
+
+    return res.status(500).json({
+      message: "Failed to delete group"
     });
   }
 };
-
 
 const getAllGroups = async (req, res) => {
   try {
@@ -308,19 +351,19 @@ const getAllGroups = async (req, res) => {
       }
     });
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "All groups fetched successfully",
       count: groups.length,
       groups
     });
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch groups",
-      error: error.message
+    console.error("Get all groups error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch groups"
     });
   }
 };
-
 
 module.exports = {
   createGroup,
