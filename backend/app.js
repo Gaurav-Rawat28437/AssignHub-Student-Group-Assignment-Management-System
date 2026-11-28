@@ -32,7 +32,7 @@ app.use("/api/courses", courseRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({
-    message: "Joineazy API is running"
+    message: "AssignHub API is running"
   });
 });
 
