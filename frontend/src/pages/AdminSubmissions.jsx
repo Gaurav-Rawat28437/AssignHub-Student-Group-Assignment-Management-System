@@ -7,14 +7,18 @@ import {
   ClipboardList,
   Eye,
   X,
-  Users
+  Users,
+  ExternalLink
 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import AdminSidebar from "../components/AdminSidebar";
 import AdminNavbar from "../components/AdminNavbar";
 import { getAllAssignments } from "../services/adminAssignmentService";
-import { getAssignmentProgress } from "../services/adminSubmissionService";
+import {
+  getAssignmentProgress,
+  getIndividualAssignmentAnalytics
+} from "../services/adminSubmissionService";
 
 function AdminSubmissions() {
   const [assignments, setAssignments] = useState([]);
@@ -51,7 +55,11 @@ function AdminSubmissions() {
     setLoadingProgress(true);
 
     try {
-      const response = await getAssignmentProgress(assignment.id);
+      const response =
+        assignment.submissionType === "INDIVIDUAL"
+          ? await getIndividualAssignmentAnalytics(assignment.id)
+          : await getAssignmentProgress(assignment.id);
+
       setProgress(response);
     } catch (error) {
       toast.error(
@@ -145,8 +153,9 @@ function AdminSubmissions() {
                 <thead>
                   <tr className="border-b border-slate-200 text-sm text-slate-500">
                     <th className="px-4 py-4 font-medium">Assignment</th>
+                    <th className="px-4 py-4 font-medium">Type</th>
                     <th className="px-4 py-4 font-medium">Due Date</th>
-                    <th className="px-4 py-4 font-medium">Assigned Groups</th>
+                    <th className="px-4 py-4 font-medium">Assigned To</th>
                     <th className="px-4 py-4 font-medium">Action</th>
                   </tr>
                 </thead>
@@ -154,13 +163,13 @@ function AdminSubmissions() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="4" className="py-10 text-center text-sm text-slate-500">
+                      <td colSpan="5" className="py-10 text-center text-sm text-slate-500">
                         Loading assignments...
                       </td>
                     </tr>
                   ) : filteredAssignments.length === 0 ? (
                     <tr>
-                      <td colSpan="4" className="py-10 text-center text-sm text-slate-500">
+                      <td colSpan="5" className="py-10 text-center text-sm text-slate-500">
                         No assignments found.
                       </td>
                     </tr>
@@ -181,13 +190,23 @@ function AdminSubmissions() {
                         </td>
 
                         <td className="px-4 py-4 text-sm text-slate-600">
-                          {new Date(assignment.dueDate).toLocaleDateString("en-IN")}
+                          {assignment.submissionType === "INDIVIDUAL"
+                            ? "Individual"
+                            : "Group"}
                         </td>
 
                         <td className="px-4 py-4 text-sm text-slate-600">
-                          {assignment.assignToAll
-                            ? "All Groups"
-                            : assignment.groups?.length || 0}
+                          {assignment.dueDate
+                            ? new Date(assignment.dueDate).toLocaleDateString("en-IN")
+                            : "Not set"}
+                        </td>
+
+                        <td className="px-4 py-4 text-sm text-slate-600">
+                          {assignment.submissionType === "INDIVIDUAL"
+                            ? assignment.course?.name || "Course students"
+                            : assignment.assignToAll
+                              ? "All Groups"
+                              : `${assignment.groups?.length || 0} Groups`}
                         </td>
 
                         <td className="px-4 py-4">
@@ -236,89 +255,173 @@ function AdminSubmissions() {
                 Loading progress...
               </p>
             ) : progress ? (
-              <>
-                <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  {[
-                    ["Groups", progress.totalGroups],
-                    ["Students", progress.totalStudents],
-                    ["Confirmed", progress.totalConfirmed],
-                    ["Pending", progress.totalStudents - progress.totalConfirmed]
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="rounded-xl bg-slate-50 p-4"
-                    >
-                      <p className="text-xs text-slate-500">{label}</p>
-                      <p className="mt-2 text-2xl font-bold text-slate-900">
-                        {value ?? 0}
-                      </p>
+              selectedAssignment.submissionType === "INDIVIDUAL" ? (
+                <>
+                  <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    {[
+                      ["Students", progress.totalStudents],
+                      ["Submitted", progress.submittedCount],
+                      ["Pending", progress.pendingCount],
+                      ["Progress", `${progress.progressPercentage}%`]
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-xl bg-slate-50 p-4">
+                        <p className="text-xs text-slate-500">{label}</p>
+                        <p className="mt-2 text-2xl font-bold text-slate-900">
+                          {value ?? 0}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-6">
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-green-500"
+                        style={{
+                          width: `${progress.progressPercentage || 0}%`
+                        }}
+                      />
                     </div>
-                  ))}
-                </div>
 
-                <div className="mt-6 max-h-[55vh] space-y-5 overflow-y-auto">
-                  {progress.groups?.map((group) => (
-                    <div
-                      key={group.groupId}
-                      className="rounded-xl border border-slate-200 p-4"
-                    >
-                      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                        <h4 className="font-semibold text-slate-800">
-                          {group.groupName}
-                        </h4>
+                    <p className="mt-2 text-right text-xs text-slate-500">
+                      {progress.progressPercentage || 0}% submitted
+                    </p>
+                  </div>
 
-                        <span className="text-sm font-medium text-slate-600">
-                          {group.confirmedCount}/{group.totalMembers} confirmed
-                        </span>
-                      </div>
+                  <div className="mt-6 max-h-[55vh] space-y-3 overflow-y-auto">
+                    {progress.students?.map((item) => (
+                      <div
+                        key={item.student.id}
+                        className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-800">
+                            {item.student.name}
+                          </p>
 
-                      <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-green-500"
-                          style={{
-                            width: `${group.progressPercentage}%`
-                          }}
-                        />
-                      </div>
+                          <p className="text-xs text-slate-500">
+                            {item.student.email}
+                          </p>
 
-                      <p className="mt-2 text-right text-xs text-slate-500">
-                        {group.progressPercentage}% complete
-                      </p>
+                          {item.submittedAt && (
+                            <p className="mt-1 text-xs text-slate-500">
+                              Submitted:{" "}
+                              {new Date(item.submittedAt).toLocaleString("en-IN")}
+                            </p>
+                          )}
+                        </div>
 
-                      <div className="mt-4 space-y-3">
-                        {group.members?.map((member) => (
-                          <div
-                            key={member.student.id}
-                            className="flex items-center justify-between gap-3"
-                          >
-                            <div>
-                              <p className="text-sm font-medium text-slate-800">
-                                {member.student.name}
-                              </p>
+                        {item.submitted ? (
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="flex items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+                              <CheckCircle size={14} />
+                              Submitted
+                            </span>
 
-                              <p className="text-xs text-slate-500">
-                                {member.student.email}
-                              </p>
-                            </div>
-
-                            {member.confirmed ? (
-                              <span className="flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-                                <CheckCircle size={14} />
-                                Confirmed
-                              </span>
-                            ) : (
-                              <span className="flex shrink-0 items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-medium text-orange-700">
-                                <Clock size={14} />
-                                Pending
-                              </span>
+                            {item.submissionUrl && (
+                              <a
+                                href={item.submissionUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline"
+                              >
+                                View Work
+                                <ExternalLink size={14} />
+                              </a>
                             )}
                           </div>
-                        ))}
+                        ) : (
+                          <span className="flex items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-medium text-orange-700">
+                            <Clock size={14} />
+                            Pending
+                          </span>
+                        )}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    {[
+                      ["Groups", progress.totalGroups],
+                      ["Students", progress.totalStudents],
+                      ["Confirmed", progress.totalConfirmed],
+                      ["Pending", progress.totalStudents - progress.totalConfirmed]
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-xl bg-slate-50 p-4">
+                        <p className="text-xs text-slate-500">{label}</p>
+                        <p className="mt-2 text-2xl font-bold text-slate-900">
+                          {value ?? 0}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-6 max-h-[55vh] space-y-5 overflow-y-auto">
+                    {progress.groups?.map((group) => (
+                      <div
+                        key={group.groupId}
+                        className="rounded-xl border border-slate-200 p-4"
+                      >
+                        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                          <h4 className="font-semibold text-slate-800">
+                            {group.groupName}
+                          </h4>
+
+                          <span className="text-sm font-medium text-slate-600">
+                            {group.confirmedCount}/{group.totalMembers} confirmed
+                          </span>
+                        </div>
+
+                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-green-500"
+                            style={{
+                              width: `${group.progressPercentage}%`
+                            }}
+                          />
+                        </div>
+
+                        <p className="mt-2 text-right text-xs text-slate-500">
+                          {group.progressPercentage}% complete
+                        </p>
+
+                        <div className="mt-4 space-y-3">
+                          {group.members?.map((member) => (
+                            <div
+                              key={member.student.id}
+                              className="flex items-center justify-between gap-3"
+                            >
+                              <div>
+                                <p className="text-sm font-medium text-slate-800">
+                                  {member.student.name}
+                                </p>
+
+                                <p className="text-xs text-slate-500">
+                                  {member.student.email}
+                                </p>
+                              </div>
+
+                              {member.confirmed ? (
+                                <span className="flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+                                  <CheckCircle size={14} />
+                                  Confirmed
+                                </span>
+                              ) : (
+                                <span className="flex shrink-0 items-center gap-1 rounded-full bg-orange-50 px-3 py-1 text-xs font-medium text-orange-700">
+                                  <Clock size={14} />
+                                  Pending
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )
             ) : (
               <p className="py-10 text-center text-sm text-slate-500">
                 Progress data is unavailable.

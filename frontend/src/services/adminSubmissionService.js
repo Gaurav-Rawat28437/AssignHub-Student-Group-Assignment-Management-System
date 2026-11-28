@@ -11,3 +11,12 @@ export const getAssignmentProgress = async (assignmentId) => {
 
   return response.data;
 };
+
+export const getIndividualAssignmentAnalytics = async (assignmentId) => {
+  const response = await axios.get(
+    `${API_URL}/analytics/assignments/${assignmentId}/individual-analytics`,
+    { withCredentials: true }
+  );
+
+  return response.data;
+};
