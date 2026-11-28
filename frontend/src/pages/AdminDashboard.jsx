@@ -5,7 +5,9 @@ import {
   UsersRound,
   ClipboardList,
   CheckCircle,
-  TrendingUp
+  TrendingUp,
+  BookOpen,
+  GraduationCap
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -62,6 +64,20 @@ function AdminDashboard() {
       icon: CheckCircle,
       color: "text-green-600",
       bg: "bg-green-50"
+    },
+    {
+      title: "Total Courses",
+      value: analytics?.totalCourses,
+      icon: BookOpen,
+      color: "text-indigo-600",
+      bg: "bg-indigo-50"
+    },
+    {
+      title: "Enrolled Students",
+      value: analytics?.totalEnrolledStudents,
+      icon: GraduationCap,
+      color: "text-pink-600",
+      bg: "bg-pink-50"
     }
   ];
 
@@ -78,7 +94,7 @@ function AdminDashboard() {
           </h2>
 
           <p className="mt-2 text-sm text-slate-500">
-            Monitor students, groups, assignments and submissions.
+            Monitor students, groups, courses, assignments and submissions.
           </p>
 
           {loading ? (
@@ -87,7 +103,7 @@ function AdminDashboard() {
             </p>
           ) : analytics ? (
             <>
-              <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 {cards.map((card) => {
                   const Icon = card.icon;
 
@@ -101,9 +117,7 @@ function AdminDashboard() {
                           {card.title}
                         </p>
 
-                        <div
-                          className={`rounded-lg p-3 ${card.bg} ${card.color}`}
-                        >
+                        <div className={`rounded-lg p-3 ${card.bg} ${card.color}`}>
                           <Icon size={22} />
                         </div>
                       </div>
@@ -149,8 +163,62 @@ function AdminDashboard() {
 
                 <p className="mt-3 text-sm text-slate-500">
                   {analytics.totalConfirmedSubmissions ?? 0} of{" "}
-                  {analytics.expectedSubmissions ?? 0} expected submissions confirmed.
+                  {analytics.expectedSubmissions ?? 0} expected submissions completed.
                 </p>
+              </div>
+
+              <div className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <BookOpen className="text-indigo-600" size={22} />
+
+                  <h3 className="font-semibold text-slate-900">
+                    Course Overview
+                  </h3>
+                </div>
+
+                {analytics.courses?.length > 0 ? (
+                  <div className="mt-5 overflow-x-auto">
+                    <table className="w-full min-w-[500px] text-left">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-sm text-slate-500">
+                          <th className="px-4 py-3 font-medium">Course</th>
+                          <th className="px-4 py-3 font-medium">Code</th>
+                          <th className="px-4 py-3 font-medium">Students</th>
+                          <th className="px-4 py-3 font-medium">Assignments</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {analytics.courses.map((course) => (
+                          <tr
+                            key={course.id}
+                            className="border-b border-slate-100 last:border-0"
+                          >
+                            <td className="px-4 py-4 font-medium text-slate-800">
+                              {course.name}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {course.code}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {course.studentCount}
+                            </td>
+
+                            <td className="px-4 py-4 text-sm text-slate-600">
+                              {course.assignmentCount}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="mt-5 text-sm text-slate-500">
+                    No courses created yet.
+                  </p>
+                )}
               </div>
             </>
           ) : (

@@ -1,6 +1,8 @@
 
 const prisma = require("../config/prisma");
 
+
+
 const getDashboardAnalytics = async (req, res) => {
   try {
     const totalStudents = await prisma.user.count({
@@ -11,45 +13,145 @@ const getDashboardAnalytics = async (req, res) => {
 
     const totalAssignments = await prisma.assignment.count();
 
-    const totalSubmissions = await prisma.submission.count({
-      where: { confirmed: true }
-    });
-
-    const totalExpectedSubmissions = await prisma.groupMember.count({
-      where: {
-        group: {
-          assignments: {
-            some: {
-              assignment: {
-                assignToAll: false
-              }
-            }
+    const courses = await prisma.course.findMany({
+      where: { professorId: req.user.id },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        _count: {
+          select: {
+            students: true,
+            assignments: true
           }
         }
       }
     });
 
-    const assignedToAllCount = await prisma.assignment.count({
-      where: { assignToAll: true }
+    const enrolledStudents = await prisma.courseEnrollment.findMany({
+      where: {
+        course: {
+          professorId: req.user.id
+        }
+      },
+      select: {
+        studentId: true
+      },
+      distinct: ["studentId"]
     });
 
-    const allGroups = await prisma.group.count();
+    const assignments = await prisma.assignment.findMany({
+      include: {
+        groups: {
+          select: {
+            groupId: true
+          }
+        },
+        course: {
+          include: {
+            students: {
+              select: {
+                studentId: true
+              }
+            }
+          }
+        },
+        submissions: {
+          where: {
+            OR: [
+              { confirmed: true },
+              { submitted: true }
+            ]
+          },
+          select: {
+            groupId: true,
+            studentId: true,
+            confirmed: true,
+            submitted: true
+          }
+        }
+      }
+    });
 
-    const expectedSubmissions =
-      totalExpectedSubmissions +
-      (assignedToAllCount * allGroups);
+    const allGroups = await prisma.group.findMany({
+      select: {
+        id: true,
+        members: {
+          select: {
+            userId: true
+          }
+        }
+      }
+    });
+
+    let expectedSubmissions = 0;
+    let completedSubmissions = 0;
+
+    assignments.forEach((assignment) => {
+      if (assignment.submissionType === "INDIVIDUAL") {
+        const students = assignment.course?.students || [];
+
+        expectedSubmissions += students.length;
+
+        students.forEach((enrollment) => {
+          const submitted = assignment.submissions.some(
+            (submission) =>
+              submission.studentId === enrollment.studentId &&
+              submission.groupId === null &&
+              submission.submitted
+          );
+
+          if (submitted) completedSubmissions++;
+        });
+      } else {
+        const assignedGroupIds = assignment.assignToAll
+          ? allGroups.map((group) => group.id)
+          : assignment.groups.map((group) => group.groupId);
+
+        assignedGroupIds.forEach((groupId) => {
+          const group = allGroups.find((item) => item.id === groupId);
+
+          if (!group) return;
+
+          expectedSubmissions += group.members.length;
+
+          group.members.forEach((member) => {
+            const confirmed = assignment.submissions.some(
+              (submission) =>
+                submission.groupId === groupId &&
+                submission.studentId === member.userId &&
+                submission.confirmed
+            );
+
+            if (confirmed) completedSubmissions++;
+          });
+        });
+      }
+    });
 
     const progressPercentage = expectedSubmissions
-      ? Math.round((totalSubmissions / expectedSubmissions) * 100)
+      ? Math.min(
+          100,
+          Math.round((completedSubmissions / expectedSubmissions) * 100)
+        )
       : 0;
 
     res.status(200).json({
       totalStudents,
       totalGroups,
       totalAssignments,
-      totalConfirmedSubmissions: totalSubmissions,
+      totalConfirmedSubmissions: completedSubmissions,
       expectedSubmissions,
-      progressPercentage
+      progressPercentage,
+      totalCourses: courses.length,
+      totalEnrolledStudents: enrolledStudents.length,
+      courses: courses.map((course) => ({
+        id: course.id,
+        name: course.name,
+        code: course.code,
+        studentCount: course._count.students,
+        assignmentCount: course._count.assignments
+      }))
     });
   } catch (error) {
     res.status(500).json({
@@ -58,6 +160,8 @@ const getDashboardAnalytics = async (req, res) => {
     });
   }
 };
+
+
 
 const getIndividualAssignmentAnalytics = async (req, res) => {
   try {
