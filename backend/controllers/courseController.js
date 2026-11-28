@@ -5,29 +5,75 @@ const createCourse = async (req, res) => {
   try {
     const { name, code, description } = req.body;
 
-    if (!name || !code) {
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    const cleanCode = typeof code === "string"
+      ? code.trim().toUpperCase()
+      : "";
+    const cleanDescription = typeof description === "string"
+      ? description.trim()
+      : "";
+
+    if (!cleanName || !cleanCode) {
       return res.status(400).json({
         message: "Course name and code are required"
       });
     }
 
+    if (cleanName.length < 3 || cleanName.length > 100) {
+      return res.status(400).json({
+        message: "Course name must be between 3 and 100 characters"
+      });
+    }
+
+    if (!/^[A-Z0-9-]{2,20}$/.test(cleanCode)) {
+      return res.status(400).json({
+        message: "Course code must contain 2-20 letters, numbers, or hyphens"
+      });
+    }
+
+    if (cleanDescription.length > 1000) {
+      return res.status(400).json({
+        message: "Course description cannot exceed 1000 characters"
+      });
+    }
+
+    const existingCourse = await prisma.course.findUnique({
+      where: {
+        code: cleanCode
+      }
+    });
+
+    if (existingCourse) {
+      return res.status(409).json({
+        message: "A course with this code already exists"
+      });
+    }
+
     const course = await prisma.course.create({
       data: {
-        name,
-        code,
-        description,
+        name: cleanName,
+        code: cleanCode,
+        description: cleanDescription || null,
         professorId: req.user.id
       }
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Course created successfully",
       course
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Course creation failed",
-      error: error.message
+    console.error("Create course error:", error);
+
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "A course with this code already exists"
+      });
+    }
+
+    return res.status(500).json({
+      message: "Course creation failed"
     });
   }
 };
@@ -45,21 +91,26 @@ const getCourses = async (req, res) => {
             assignments: true
           }
         }
+      },
+      orderBy: {
+        createdAt: "desc"
       }
     });
 
-    res.status(200).json({
+    return res.status(200).json({
+      message: "Courses fetched successfully",
       count: courses.length,
       courses
     });
+
   } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch courses",
-      error: error.message
+    console.error("Get courses error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch courses"
     });
   }
 };
-
 
 const enrollStudent = async (req, res) => {
   try {
@@ -79,7 +130,9 @@ const enrollStudent = async (req, res) => {
     }
 
     const course = await prisma.course.findUnique({
-      where: { id: courseId }
+      where: {
+        id: courseId
+      }
     });
 
     if (!course) {
@@ -88,28 +141,44 @@ const enrollStudent = async (req, res) => {
       });
     }
 
-    const enrollment = await prisma.courseEnrollment.upsert({
+    const existingEnrollment = await prisma.courseEnrollment.findUnique({
       where: {
         courseId_studentId: {
           courseId,
           studentId
         }
-      },
-      update: {},
-      create: {
+      }
+    });
+
+    if (existingEnrollment) {
+      return res.status(409).json({
+        message: "You are already enrolled in this course"
+      });
+    }
+
+    const enrollment = await prisma.courseEnrollment.create({
+      data: {
         courseId,
         studentId
       }
     });
 
-    return res.status(200).json({
+    return res.status(201).json({
       message: "Student enrolled successfully",
       enrollment
     });
+
   } catch (error) {
+    console.error("Student enrollment error:", error);
+
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        message: "You are already enrolled in this course"
+      });
+    }
+
     return res.status(500).json({
-      message: "Course enrollment failed",
-      error: error.message
+      message: "Course enrollment failed"
     });
   }
 };
@@ -137,21 +206,28 @@ const getMyCourses = async (req, res) => {
             }
           }
         }
+      },
+      orderBy: {
+        createdAt: "desc"
       }
     });
 
+    const courses = enrollments.map(item => item.course);
+
     return res.status(200).json({
-      count: enrollments.length,
-      courses: enrollments.map(item => item.course)
+      message: "Enrolled courses fetched successfully",
+      count: courses.length,
+      courses
     });
+
   } catch (error) {
+    console.error("Get enrolled courses error:", error);
+
     return res.status(500).json({
-      message: "Failed to fetch enrolled courses",
-      error: error.message
+      message: "Failed to fetch enrolled courses"
     });
   }
 };
-
 
 module.exports = {
   createCourse,
