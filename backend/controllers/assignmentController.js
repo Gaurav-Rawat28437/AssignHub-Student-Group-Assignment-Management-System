@@ -330,15 +330,18 @@ const updateAssignment = async (req, res) => {
 
 
 
+
 const getMyAssignments = async (req, res) => {
   try {
     const assignments = await prisma.assignment.findMany({
       where: {
         OR: [
           {
+            submissionType: "GROUP",
             assignToAll: true
           },
           {
+            submissionType: "GROUP",
             groups: {
               some: {
                 group: {
@@ -347,6 +350,16 @@ const getMyAssignments = async (req, res) => {
                       userId: req.user.id
                     }
                   }
+                }
+              }
+            }
+          },
+          {
+            submissionType: "INDIVIDUAL",
+            course: {
+              students: {
+                some: {
+                  studentId: req.user.id
                 }
               }
             }
@@ -361,6 +374,7 @@ const getMyAssignments = async (req, res) => {
             email: true
           }
         },
+        course: true,
         groups: {
           include: {
             group: {
@@ -382,17 +396,11 @@ const getMyAssignments = async (req, res) => {
       }
     });
 
-    const formattedAssignments = assignments.map((assignment) => ({
-      ...assignment,
-      submissions: assignment.submissions
-    }));
-
     res.status(200).json({
       message: "My assignments fetched successfully",
-      count: formattedAssignments.length,
-      assignments: formattedAssignments
+      count: assignments.length,
+      assignments
     });
-
   } catch (error) {
     res.status(500).json({
       message: "Failed to fetch assignments",
@@ -400,6 +408,7 @@ const getMyAssignments = async (req, res) => {
     });
   }
 };
+
 
 
 
