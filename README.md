@@ -280,56 +280,75 @@ AssignHub uses JWT-based authentication and role-based authorization to protect 
 
 ## Database Design
 
-AssignHub uses PostgreSQL as its relational database and Prisma ORM for database operations.
+AssignHub uses PostgreSQL as its relational database and Prisma ORM for database operations and schema management.
 
 ### Database Models
 
 | Model | Description |
 |---|---|
-| User | Stores student and admin account information. |
-| Group | Stores group details and creator information. |
-| GroupMember | Connects students with their groups. |
-| Course | Stores course information and professor details. |
-| CourseEnrollment | Connects students with their enrolled courses. |
-| Assignment | Stores assignment details, descriptions, due dates, and resource links. |
+| User | Stores student and admin account information, including name, email, password, and role. |
+| Course | Stores course details, course code, description, and professor information. |
+| CourseEnrollment | Connects students with courses and tracks enrollment dates. |
+| Group | Stores group details, creator information, and group leader information. |
+| GroupMember | Manages student membership in groups. |
+| Assignment | Stores assignment titles, descriptions, resource links, due dates, submission types, and course associations. |
 | AssignmentGroup | Connects group assignments with their assigned groups. |
-| Submission | Tracks individual and group assignment submission records. |
+| Submission | Tracks individual and group assignment submissions, submission URLs, and confirmation status. |
+
+### Database Enums
+
+| Enum | Values | Description |
+|---|---|---|
+| Role | `STUDENT`, `ADMIN` | Defines user roles. |
+| SubmissionType | `INDIVIDUAL`, `GROUP` | Defines assignment submission types. |
 
 ### Entity Relationship Diagram
 
 ```mermaid
 erDiagram
     User ||--o{ Group : creates
+    User o|--o{ Group : leads
     User ||--o{ GroupMember : joins
     Group ||--o{ GroupMember : contains
 
-    User ||--o{ Course : manages
+    User ||--o{ Course : teaches
     Course ||--o{ CourseEnrollment : has
     User ||--o{ CourseEnrollment : enrolls
 
     User ||--o{ Assignment : creates
-    Course ||--o{ Assignment : contains
+    Course o|--o{ Assignment : contains
 
     Assignment ||--o{ AssignmentGroup : assigned
     Group ||--o{ AssignmentGroup : receives
 
     User ||--o{ Submission : submits
-    Group ||--o{ Submission : tracks
-    Assignment ||--o{ Submission : has
+    Assignment ||--o{ Submission : tracks
+    Group o|--o{ Submission : contains
 ```
-
-*Note: Verify the exact model names and relationships against `backend/prisma/schema.prisma` before treating this diagram as the final database schema.*
 
 ### Database Relationships
 
 - One user can create multiple groups.
+- One user can lead multiple groups, while a group can have an optional leader.
 - Students can join multiple groups through `GroupMember`.
-- A course can have multiple enrolled students through `CourseEnrollment`.
-- One admin can manage multiple courses and create multiple assignments.
-- Individual assignments can be associated with courses.
+- A course belongs to one professor and can have multiple enrolled students.
+- Students can enroll in multiple courses through `CourseEnrollment`.
+- A course can have multiple assignments.
+- An assignment can optionally belong to a course.
+- One user can create multiple assignments.
 - Group assignments can be assigned to multiple groups through `AssignmentGroup`.
-- Submission records track individual or group assignment submission status.
-- Database constraints help prevent duplicate relationships where configured in the Prisma schema.
+- Submission records connect an assignment with a student and optionally a group.
+- Individual submissions can store a submission URL and submission timestamp.
+- Group submissions support leader-based confirmation tracking.
+
+### Database Constraints
+
+- User email addresses are unique.
+- Course codes are unique.
+- Each student can enroll in a course only once.
+- Each student can join a group only once.
+- An assignment can be assigned to a particular group only once.
+- Submission records use a composite unique constraint on assignment, group, and student.
 
 ## Application Architecture
 
