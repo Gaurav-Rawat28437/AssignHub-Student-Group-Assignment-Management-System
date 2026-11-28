@@ -1,6 +1,7 @@
 
 const prisma = require("../config/prisma");
 
+
 const createAssignment = async (req, res) => {
   try {
     const {
@@ -9,7 +10,9 @@ const createAssignment = async (req, res) => {
       fileUrl,
       dueDate,
       assignToAll,
-      groupIds
+      groupIds,
+      submissionType = "GROUP",
+      courseId
     } = req.body;
 
     if (!title || !description || !fileUrl || !dueDate) {
@@ -18,23 +21,63 @@ const createAssignment = async (req, res) => {
       });
     }
 
-    const dueDateValue = new Date(dueDate);
-
-    if (Number.isNaN(dueDateValue.getTime())) {
+    if (!["GROUP", "INDIVIDUAL"].includes(submissionType)) {
       return res.status(400).json({
-        message: "Invalid due date"
+        message: "Invalid submission type"
       });
     }
 
-    if (dueDateValue <= new Date()) {
+    const dueDateValue = new Date(dueDate);
+
+    if (
+      Number.isNaN(dueDateValue.getTime()) ||
+      dueDateValue <= new Date()
+    ) {
       return res.status(400).json({
         message: "Due date must be in the future"
       });
     }
 
     let selectedGroupIds = [];
+    let selectedCourseId = null;
 
-    if (assignToAll !== true) {
+    if (courseId !== undefined && courseId !== null && courseId !== "") {
+      selectedCourseId = Number(courseId);
+
+      if (!Number.isInteger(selectedCourseId) || selectedCourseId <= 0) {
+        return res.status(400).json({
+          message: "Invalid course ID"
+        });
+      }
+
+      const course = await prisma.course.findUnique({
+        where: { id: selectedCourseId },
+        select: {
+          id: true,
+          professorId: true
+        }
+      });
+
+      if (!course) {
+        return res.status(404).json({
+          message: "Course not found"
+        });
+      }
+
+      if (course.professorId !== req.user.id) {
+        return res.status(403).json({
+          message: "You are not authorized to create assignments for this course"
+        });
+      }
+    }
+
+    if (submissionType === "INDIVIDUAL") {
+      if (!selectedCourseId) {
+        return res.status(400).json({
+          message: "Course ID is required for individual assignments"
+        });
+      }
+    } else if (assignToAll !== true) {
       if (!Array.isArray(groupIds) || groupIds.length === 0) {
         return res.status(400).json({
           message: "Select at least one group"
@@ -73,7 +116,9 @@ const createAssignment = async (req, res) => {
         description,
         fileUrl,
         dueDate: dueDateValue,
-        assignToAll: assignToAll === true,
+        submissionType,
+        courseId: selectedCourseId,
+        assignToAll: submissionType === "GROUP" && assignToAll === true,
         createdById: req.user.id,
         groups: {
           create: selectedGroupIds.map(groupId => ({
@@ -82,6 +127,7 @@ const createAssignment = async (req, res) => {
         }
       },
       include: {
+        course: true,
         groups: {
           include: {
             group: {
@@ -95,17 +141,19 @@ const createAssignment = async (req, res) => {
       }
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Assignment created successfully",
       assignment
     });
+
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       message: "Assignment creation failed",
       error: error.message
     });
   }
 };
+
 
 
 const getAllAssignments = async (req, res) => {
@@ -355,23 +403,22 @@ const getMyAssignments = async (req, res) => {
 
 
 
+
 const confirmSubmission = async (req, res) => {
   try {
     const assignmentId = Number(req.params.id);
-    const { groupId } = req.body;
+    const groupId = Number(req.body.groupId);
 
     if (
       !Number.isInteger(assignmentId) ||
       assignmentId <= 0 ||
-      !Number.isInteger(Number(groupId)) ||
-      Number(groupId) <= 0
+      !Number.isInteger(groupId) ||
+      groupId <= 0
     ) {
       return res.status(400).json({
         message: "Valid assignment ID and group ID are required"
       });
     }
-
-    const parsedGroupId = Number(groupId);
 
     const assignment = await prisma.assignment.findUnique({
       where: { id: assignmentId }
@@ -383,16 +430,34 @@ const confirmSubmission = async (req, res) => {
       });
     }
 
-    const membership = await prisma.groupMember.findUnique({
-      where: {
-        userId_groupId: {
-          userId: req.user.id,
-          groupId: parsedGroupId
+    if (assignment.submissionType !== "GROUP") {
+      return res.status(400).json({
+        message: "This is not a group assignment"
+      });
+    }
+
+    const group = await prisma.group.findUnique({
+      where: { id: groupId },
+      include: {
+        members: {
+          select: {
+            userId: true
+          }
         }
       }
     });
 
-    if (!membership) {
+    if (!group) {
+      return res.status(404).json({
+        message: "Group not found"
+      });
+    }
+
+    const isMember = group.members.some(
+      member => member.userId === req.user.id
+    );
+
+    if (!isMember) {
       return res.status(403).json({
         message: "You are not a member of this group"
       });
@@ -403,7 +468,7 @@ const confirmSubmission = async (req, res) => {
         where: {
           assignmentId_groupId: {
             assignmentId,
-            groupId: parsedGroupId
+            groupId
           }
         }
       });
@@ -415,30 +480,56 @@ const confirmSubmission = async (req, res) => {
       }
     }
 
-    const submission = await prisma.submission.upsert({
-      where: {
-        assignmentId_groupId_studentId: {
-          assignmentId,
-          groupId: parsedGroupId,
-          studentId: req.user.id
-        }
-      },
-      update: {
-        confirmed: true,
-        confirmedAt: new Date()
-      },
-      create: {
-        assignmentId,
-        groupId: parsedGroupId,
-        studentId: req.user.id,
-        confirmed: true,
-        confirmedAt: new Date()
+    const leaderId = group.leaderId || group.createdById;
+
+    if (req.user.id !== leaderId) {
+      return res.status(403).json({
+        message: "Only the group leader can acknowledge submission"
+      });
+    }
+
+    const confirmedAt = new Date();
+
+    const submissions = await prisma.$transaction(async (tx) => {
+      if (!group.leaderId) {
+        await tx.group.update({
+          where: { id: groupId },
+          data: { leaderId }
+        });
       }
+
+      return Promise.all(
+        group.members.map(member =>
+          tx.submission.upsert({
+            where: {
+              assignmentId_groupId_studentId: {
+                assignmentId,
+                groupId,
+                studentId: member.userId
+              }
+            },
+            update: {
+              confirmed: true,
+              confirmedAt
+            },
+            create: {
+              assignmentId,
+              groupId,
+              studentId: member.userId,
+              confirmed: true,
+              confirmedAt
+            }
+          })
+        )
+      );
     });
 
     res.status(200).json({
-      message: "Submission confirmed successfully",
-      submission
+      message: "Group submission acknowledged successfully",
+      groupId,
+      leaderId,
+      confirmedMembers: submissions.length,
+      submissions
     });
   } catch (error) {
     res.status(500).json({
@@ -447,6 +538,7 @@ const confirmSubmission = async (req, res) => {
     });
   }
 };
+
 
 
 const getAssignmentProgress = async (req, res) => {

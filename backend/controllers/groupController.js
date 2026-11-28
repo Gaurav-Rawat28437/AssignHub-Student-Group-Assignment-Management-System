@@ -15,6 +15,7 @@ const createGroup = async (req, res) => {
       data: {
         name,
         createdById: req.user.id,
+        leaderId: req.user.id,
         members: {
           create: {
             userId: req.user.id

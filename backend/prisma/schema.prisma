@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -13,80 +12,121 @@ enum Role {
   ADMIN
 }
 
-model User {
-  id           Int           @id @default(autoincrement())
-  name         String
-  email        String        @unique
-  password     String
-  role         Role          @default(STUDENT)
-  createdAt    DateTime      @default(now())
+enum SubmissionType {
+  INDIVIDUAL
+  GROUP
+}
 
-  createdGroups Group[]      @relation("GroupCreator")
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(STUDENT)
+  createdAt DateTime @default(now())
+
+  createdGroups Group[]       @relation("GroupCreator")
+  ledGroups     Group[]       @relation("GroupLeader")
   memberships   GroupMember[]
   submissions   Submission[]
-  assignments   Assignment[] @relation("AssignmentCreator")
+
+  assignments   Assignment[]       @relation("AssignmentCreator")
+  taughtCourses Course[]           @relation("CourseProfessor")
+  enrollments   CourseEnrollment[]
+}
+
+model Course {
+  id          Int      @id @default(autoincrement())
+  name        String
+  code        String   @unique
+  description String?
+  professorId Int
+  createdAt   DateTime @default(now())
+
+  professor   User               @relation("CourseProfessor", fields: [professorId], references: [id])
+  students    CourseEnrollment[]
+  assignments Assignment[]
+}
+
+model CourseEnrollment {
+  id         Int      @id @default(autoincrement())
+  courseId   Int
+  studentId  Int
+  enrolledAt DateTime @default(now())
+
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, studentId])
 }
 
 model Group {
-  id          Int           @id @default(autoincrement())
+  id          Int      @id @default(autoincrement())
   name        String
-  createdAt   DateTime      @default(now())
+  createdAt   DateTime @default(now())
   createdById Int
+  leaderId    Int?
 
-  creator     User          @relation("GroupCreator", fields: [createdById], references: [id])
+  creator     User              @relation("GroupCreator", fields: [createdById], references: [id])
+  leader      User?             @relation("GroupLeader", fields: [leaderId], references: [id])
   members     GroupMember[]
   assignments AssignmentGroup[]
   submissions Submission[]
 }
 
 model GroupMember {
-  id      Int   @id @default(autoincrement())
+  id      Int @id @default(autoincrement())
   userId  Int
   groupId Int
 
-  user    User  @relation(fields: [userId], references: [id])
-  group   Group @relation(fields: [groupId], references: [id])
+  user  User  @relation(fields: [userId], references: [id])
+  group Group @relation(fields: [groupId], references: [id])
 
   @@unique([userId, groupId])
 }
 
 model Assignment {
-  id          Int               @id @default(autoincrement())
-  title       String
-  description String
-  fileUrl     String
-  dueDate     DateTime
-  assignToAll Boolean           @default(false)
-  createdAt   DateTime          @default(now())
-  createdById Int
+  id             Int            @id @default(autoincrement())
+  title          String
+  description    String
+  fileUrl        String
+  dueDate        DateTime
+  assignToAll    Boolean        @default(false)
+  submissionType SubmissionType @default(GROUP)
+  courseId       Int?
+  createdAt      DateTime       @default(now())
+  createdById    Int
 
   creator     User              @relation("AssignmentCreator", fields: [createdById], references: [id])
+  course      Course?           @relation(fields: [courseId], references: [id])
   groups      AssignmentGroup[]
   submissions Submission[]
 }
 
 model AssignmentGroup {
-  id           Int        @id @default(autoincrement())
+  id           Int @id @default(autoincrement())
   assignmentId Int
   groupId      Int
 
-  assignment   Assignment @relation(fields: [assignmentId], references: [id])
-  group        Group      @relation(fields: [groupId], references: [id])
+  assignment Assignment @relation(fields: [assignmentId], references: [id])
+  group      Group      @relation(fields: [groupId], references: [id])
 
   @@unique([assignmentId, groupId])
 }
 
 model Submission {
-  id           Int        @id @default(autoincrement())
+  id           Int       @id @default(autoincrement())
   assignmentId Int
-  groupId      Int
+  groupId      Int?
   studentId    Int
-  confirmed    Boolean    @default(false)
+  submitted    Boolean   @default(false)
+  submittedAt  DateTime?
+  confirmed    Boolean   @default(false)
   confirmedAt  DateTime?
 
-  assignment   Assignment @relation(fields: [assignmentId], references: [id])
-  group        Group      @relation(fields: [groupId], references: [id])
-  student      User       @relation(fields: [studentId], references: [id])
+  assignment Assignment @relation(fields: [assignmentId], references: [id])
+  group      Group?     @relation(fields: [groupId], references: [id])
+  student    User       @relation(fields: [studentId], references: [id])
 
   @@unique([assignmentId, groupId, studentId])
 }

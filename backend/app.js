@@ -11,6 +11,7 @@ const userRoutes = require("./routes/userRoutes");
 const groupRoutes = require("./routes/groupRoutes");
 const assignmentRoutes = require("./routes/assignmentRoutes");
 const analyticsRoutes = require("./routes/analyticsRoutes");
+const courseRoutes = require("./routes/courseRoutes");
 
 const app = express();
 
@@ -27,6 +28,7 @@ app.use("/api/groups", groupRoutes);
 
 app.use("/api/assignments", assignmentRoutes);
 app.use("/api/analytics", analyticsRoutes);
+app.use("/api/courses", courseRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({
